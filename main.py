@@ -1,12 +1,11 @@
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain.tools import tool
+from langchain.messages import ToolMessage
+from langchain.messages import HumanMessage
 
 load_dotenv()
-
-client = genai.Client()
-
-
+#--------------------------------------------------------------------------
 orders = {
     1024: "Shipped",
     1025: "Processing",
@@ -19,149 +18,66 @@ delivery_dates = {
     1026: "December 9, 2026"
 }
 
+#-------------------------------------------------------------------------------------------
 
 # --order status--
-def get_order_status(order_id):
+@tool
+def get_order_status(order_id:int):
+    """Get the current status of a customer order using its order ID"""
     return orders.get(order_id,'order not found')
 
 
+
+
 # --delivery date--
-def get_delivery_date(order_id):
+@tool
+def get_delivery_date(order_id :int):
+    """get the delivery date of the order using the order ID"""
     return delivery_dates.get(order_id , 'date not found')
 
-print(get_order_status(1024))
-print(get_order_status(9999))
 
-print(get_delivery_date(1024))
-print(get_delivery_date(1980))
+#----------------------------------------------------------------------------------------
 
-
-#---Requesting a function call -1---
-
-get_order_status_tool = types.Tool(
-    function_declarations = [
-        types.FunctionDeclaration(
-            name = 'get_order_status',
-            description='Get the current status of a customer order using its order ID.',
-            parameters={
-                'type':'OBJECT',
-                'properties':{
-                    'order_id':{
-                        'type':'INTEGER',
-                        'description':"the customer's order ID"
-
-                    }
-                },
-                "required":['order_id']
-            }
-        )
-    ]
-)
-
-#--Requesting a function call -2---
-
-get_delivery_date_tool = types.Tool(
-    function_declarations=[
-        types.FunctionDeclaration(
-            name = 'get_delivery_date',
-            description = 'Get the delivery date using the order id',
-            parameters ={
-                'type':'OBJECT',
-                'properties':{
-                    'order_id':{
-                        'type':'INTEGER',
-                        'description':"the customer's order id"
-
-                    }
-                },
-                'required':['order_id']
-            }
-        )
-    ]
-)
-
-# ---Store the customer's original question---
-user_query = "what is the order status of oderID:1024 ?"
-
-# ---Executing the Request---
+    
+user_query = 'Tell me the status and delivery date of order 1025.?'
 
 # 1--Gemini receives the customer's questions---
-
-response = client.models.generate_content(
-    model = 'gemini-3.5-flash-lite',
-    contents = user_query,
-    config = types.GenerateContentConfig(
-        tools=[get_order_status_tool,
-               get_delivery_date_tool]
-    )
+model = ChatGoogleGenerativeAI(
+    model ='gemini-3.5-flash-lite',
+    temperature = 0
 )
+#tool binding
+model_with_tools = model.bind_tools([get_delivery_date,get_order_status])
 
-print(response.function_calls)
+#communicating with model and getting the response.
+response = model_with_tools.invoke( user_query)
 
-# 2--python program reads the request and executed the tool it is called function execution----
+print(response)
+print(response.tool_calls)
 
+tool_messages = []
+for tool_call in response.tool_calls:
+    if tool_call['name'] == 'get_order_status':
+        result = get_order_status.invoke(tool_call['args']) 
+    elif tool_call['name'] == 'get_delivery_date':
+        result = get_delivery_date.invoke(tool_call['args'])
+    
+    print(result)
 
-#---for iteration---
-iteration = 0
-max_iterations = 5
+    tool_message = ToolMessage(
+        content= str(result),
+        tool_call_id = tool_call['id']
+    )
+    tool_messages.append(tool_message)
 
-while iteration < max_iterations:
-    iteration +=1 
+messages = [
+    HumanMessage(content=user_query),
+    response,
+    *tool_messages
+]
 
-    if response.function_calls:
+final_response = model_with_tools.invoke(messages)
 
-        function_response_part = []
-
-        for function_call in response.function_calls:   
-
-            try:
-                if function_call.name == 'get_order_status':
-                    result = get_order_status(**function_call.args)
-                    print('Tool result:',result)
-
-                elif function_call.name == 'get_delivery_date':
-                    result = get_delivery_date(**function_call.args)
-                    print('Tool result:',result)
-
-                else:
-                    result = {'error':'unknown function requested'}
-
-            except Exception as e:
-                result = {'error':str(e)}
-
-# 3--packing the response and sending result back to gemini----
-            function_response = types.Part.from_function_response(
-                    name = function_call.name,
-                    response = {'result':result}
-            )
-
-            function_response_part.append(function_response)
-            
-
-# 4--2nd time calling gemini to create a client ready response----
-        response = client.models.generate_content(
-                model='gemini-3.5-flash-lite',
-                contents=[
-                    user_query,
-                    response.candidates[0].content,
-                    types.Content(
-
-                        role='user',
-                        parts=function_response_part
-                )    
-            ],
-            config = types.GenerateContentConfig(
-            tools = [get_order_status_tool , get_delivery_date_tool]
-            )
-        )
-            
-    else:
-        print('customer-facing answer:',response.text)
-        break
-else:
-    print('agent stopped : maximum iteration reached.')  
-
- 
-
+print(final_response.text)
 
 
