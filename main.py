@@ -24,7 +24,7 @@ delivery_dates = {
 @tool
 def get_order_status(order_id:int):
     """Get the current status of a customer order using its order ID"""
-    return orders.get(order_id,'order not found')
+    raise Exception("Database connection failed")
 
 
 
@@ -68,15 +68,17 @@ while response.tool_calls and iteration < max_iteration:
     iteration+=1
 
     tool_messages = []
-
-    for tool_call in response.tool_calls:
-        if tool_call['name'] == 'get_order_status':
-            result = get_order_status.invoke(tool_call['args']) 
-        elif tool_call['name'] == 'get_delivery_date':
-            result = get_delivery_date.invoke(tool_call['args'])
     
-        print(result)
+    for tool_call in response.tool_calls:
+        try:
+            if tool_call['name'] == 'get_order_status':
+                result = get_order_status.invoke(tool_call['args']) 
+            elif tool_call['name'] == 'get_delivery_date':
+                result = get_delivery_date.invoke(tool_call['args'])
 
+        except Exception as e:
+            result = {'error':str(e)}
+            
         tool_message = ToolMessage(
             content= str(result),
             tool_call_id = tool_call['id']
