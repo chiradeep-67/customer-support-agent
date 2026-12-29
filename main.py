@@ -6,6 +6,8 @@ from langchain.messages import HumanMessage
 from pydantic import BaseModel,Field
 from typing import Optional
 from langchain_core.prompts import PromptTemplate 
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.output_parsers import StrOutputParser
 
 
 load_dotenv()
@@ -51,7 +53,33 @@ model = ChatGoogleGenerativeAI(
     model ='gemini-3.5-flash-lite',
     temperature = 0
 )
+#--chatpromttemplate---
+chat_prompt = ChatPromptTemplate.from_messages([
+    ('system',"you are a ecommerce customer-support assistant. never invent order information."),
+    ("human","{question}")
+])
 
+"""chain = chat_prompt | model
+
+response = chain.invoke({
+    "question":"what is the status of order 1025?"
+})
+
+print(response.text)"""
+
+parser = StrOutputParser()
+
+chain = chat_prompt | model | parser 
+
+response = chain.invoke(
+    {
+        "question":"what is the status of order 1025?"
+    }
+)
+print(response)
+
+#----------------------------------------------------------------
+"""
 #prompt template----
 prompt = PromptTemplate.from_template(
     "you are an e-commerce customer-support agent assistanat." 
@@ -65,8 +93,11 @@ response = chain.invoke({
 })
 
 print(response.content)
+"""
+#--------------------------------------------------------------
 
 structured_model = model.with_structured_output(OrderDetails)
+#----
 
 messages = [HumanMessage(content=user_query)] 
 
