@@ -8,6 +8,7 @@ from typing import Optional
 from langchain_core.prompts import PromptTemplate 
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
+from langchain_core.output_parsers import JsonOutputParser
 
 
 load_dotenv()
@@ -58,7 +59,7 @@ chat_prompt = ChatPromptTemplate.from_messages([
     ('system',"you are a ecommerce customer-support assistant. never invent order information."),
     ("human","{question}")
 ])
-
+#------------------------------
 """chain = chat_prompt | model
 
 response = chain.invoke({
@@ -66,8 +67,8 @@ response = chain.invoke({
 })
 
 print(response.text)"""
-
-parser = StrOutputParser()
+#-----------------------------------------
+"""parser = StrOutputParser()
 
 chain = chat_prompt | model | parser 
 
@@ -76,9 +77,22 @@ response = chain.invoke(
         "question":"what is the status of order 1025?"
     }
 )
-print(response)
+print(response)"""
 
 #----------------------------------------------------------------
+parser = JsonOutputParser()
+json_prompt = ChatPromptTemplate([
+    ("system", "return the response as JSON with order_status and deliver_date fields Do not invent factual order information."),
+    ("human","{question}")
+])
+
+chain  = json_prompt | model | parser
+response = chain.invoke({
+    "question":"Give me the status and delivery date of order 1025"
+})
+
+print(response)
+
 """
 #prompt template----
 prompt = PromptTemplate.from_template(
