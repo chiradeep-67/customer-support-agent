@@ -5,6 +5,8 @@ from langchain.messages import ToolMessage
 from langchain.messages import HumanMessage
 from pydantic import BaseModel,Field
 from typing import Optional
+from langchain_core.prompts import PromptTemplate 
+
 
 load_dotenv()
 #--------------------------------------------------------------------------
@@ -41,23 +43,38 @@ def get_delivery_date(order_id :int):
 class OrderDetails(BaseModel):
     order_status : str
     delivery_date: Optional[str] = None
-
     
+#----------------------------------------------------------------------------------------
 user_query = 'Tell me the status and delivery date of order 1025.?'
-
-
 
 model = ChatGoogleGenerativeAI(
     model ='gemini-3.5-flash-lite',
     temperature = 0
 )
+
+#prompt template----
+prompt = PromptTemplate.from_template(
+    "you are an e-commerce customer-support agent assistanat." 
+    "answer the customer questions politely:{question}"
+)
+
+chain = prompt | model
+
+response = chain.invoke({
+    "question":"what is the status of order 1025?"
+})
+
+print(response.content)
+
 structured_model = model.with_structured_output(OrderDetails)
 
 messages = [HumanMessage(content=user_query)] 
 
+#----
 #tool binding
 model_with_tools = model.bind_tools([get_delivery_date,get_order_status])
 
+#---
 #communicating with model and getting the response.
 response = model_with_tools.invoke(messages)
 
@@ -115,4 +132,7 @@ order_details = OrderDetails(
     )
 
 print(order_details)
+
+
+
 
